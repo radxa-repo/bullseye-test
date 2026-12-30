@@ -7,26 +7,16 @@ jobs:
       contents: "write"
     runs-on: "ubuntu-latest"
     steps:
-    - env:
-        SECRETS: "${{ toJSON(secrets) }}"
-      name: "Secret tests"
-      uses: "actions/github-script@v7"
-      with:
-        script: |
-          const secrets = JSON.parse(process.env.SECRETS);
-          if (secrets.GPG_KEY === undefined || secrets.RADXA_APT_KEY_2024 === undefined) {
-              core.setFailed('Required secrets are unset!');
-          }
     - name: "Checkout rsdk"
-      uses: "actions/checkout@v4"
+      uses: "actions/checkout@v7"
       with:
-        ref: "5958384b771eb0023fb9ff0e9dddc509ef7a4ede"
+        ref: "0c9ac0f2ada665defbcebf03bde4f40bbc6f6c7e"
         repository: "RadxaOS-SDK/rsdk"
     - name: "Checkout current repo"
-      uses: "actions/checkout@v4"
+      uses: "actions/checkout@v7"
       with:
         path: ".infra-repo"
-        token: "${{secrets.GIT_PUSH_TOKEN}}"
+        token: "${{secrets.CODE_WRITE_TOKEN}}"
     - env:
         GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
       id: "build"
@@ -39,6 +29,9 @@ jobs:
             git add pkgs.lock
         fi
         
+        # Clean up wget file in case it failed (for example no lock in test repo)
+        rm -f pkgs.lock.new
+        
         ../src/bin/rsdk infra-pkg-snapshot
         git add pkgs.json
         
@@ -49,14 +42,19 @@ jobs:
         fi
         popd
       shell: "bash"
-    - name: "Commit package snapshot"
+    - if: "github.event_name != 'pull_request'"
+      name: "Commit package snapshot"
       run: |
         pushd .infra-repo
         git push
         popd
       shell: "bash"
+    timeout-minutes: 10
 name: "Update package version info"
 "on":
+  pull_request:
+    paths:
+    - ".github/workflows/update.yaml"
   repository_dispatch:
     types:
     - "new_package_release"
